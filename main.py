@@ -20,9 +20,15 @@ MB_APP_NAME = os.environ.get('MB_APP_NAME')
 MB_APP_VERSION = os.environ.get('MB_APP_VERSION')
 MB_CONTACT = os.environ.get('MB_CONTACT')
 
+UPDATE_INTERVAL = 15.0
+
 # set the logging level based on the --log option;
 parser = argparse.ArgumentParser()
-parser.add_argument("--log", help="set log level (info [default], debug, error)")
+parser.add_argument('--log', help='set log level (info [default], debug, error)')
+parser.add_argument(
+    '--update-interval', help='rich presence update interval in seconds (15s default)'
+)
+
 args = parser.parse_args()
 if args.log:
     num_log_level = getattr(logging, args.log.upper(), None)
@@ -31,6 +37,20 @@ if args.log:
     logging.basicConfig(level=num_log_level)
 else:
     logging.basicConfig(level=logging.INFO)
+
+if args.update_interval:
+    try:
+        update_interval = float(args.update_interval)
+        if update_interval < 1:
+            logging.warning(f'Update interval cannot be less than 1 second.')
+        else:
+            UPDATE_INTERVAL = update_interval
+    except ValueError:
+        logging.error(
+            f'Invalid update interval: {args.update_interval}. Using default: {UPDATE_INTERVAL}s.'
+        )
+
+logging.debug(msg=f'Update interval: {UPDATE_INTERVAL}s')
 
 now_playing = None
 
@@ -61,7 +81,8 @@ def get_status():
     musicbrainzngs.set_useragent(MB_APP_NAME, MB_APP_VERSION, MB_CONTACT)
 
     release_info = musicbrainzngs.get_release_by_id(
-        listen.release_mbid, includes=['release-groups'])
+        listen.release_mbid, includes=['release-groups']
+    )
     logging.debug('get_release_by_id')
     logging.debug(pformat(release_info))
     release_group_id = release_info['release']['release-group']['id']
@@ -87,8 +108,7 @@ def get_status():
             logging.error('Unknown error')
         # handle MusicBrainz API errors
         logging.error(f'MusicBrainz API error occurred: {e}')
-        logging.error(
-            f'On release: {listen.artist_name} - {listen.release_name}')
+        logging.error(f'On release: {listen.artist_name} - {listen.release_name}')
     else:
         # success
         images = result['images']
@@ -130,7 +150,7 @@ def main():
         logging.info(f'Now Playing: {now_playing}')
 
     while True:
-        time.sleep(15)  # Can only update presence every 15 seconds
+        time.sleep(UPDATE_INTERVAL)
         status = get_status()
         if status is Status.NOT_PLAYING:
             RPC.clear()
